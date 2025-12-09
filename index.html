@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>澳洲聖誕旅行 2025 (V17)</title>
+    
+    <!-- 1. 樣式庫 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- 2. Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background-color: #f8fafc; -webkit-tap-highlight-color: transparent; }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+        .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+        .spinner { border: 2px solid rgba(255,255,255,0.3); border-top: 2px solid #ffffff; border-radius: 50%; width: 14px; height: 14px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .slide-up { animation: slideUp 0.3s ease-out; }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        
+        /* 自定義按鈕樣式 */
+        .btn-nav { background-color: #eff6ff; color: #2563eb; }
+        .header-bg { background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%); }
+        
+        /* 交通連接線 */
+        .timeline-container { position: relative; }
+        .timeline-line { 
+            position: absolute; 
+            left: 50%; 
+            transform: translateX(-50%);
+            top: 2.5rem; 
+            bottom: -2.5rem; 
+            width: 2px; 
+            background-color: #e5e7eb; 
+            z-index: 0; 
+        }
+        .last-item .timeline-line { display: none; }
+
+        /* 交通卡片 - 詳細版樣式 */
+        .transport-detail-card {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #64748b;
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            margin-top: 1rem;
+            margin-bottom: 1rem;
+            font-size: 0.85rem;
+            color: #475569;
+            line-height: 1.5;
+            position: relative;
+        }
+        .transport-detail-card::before {
+            content: '▼';
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #cbd5e1;
+            font-size: 10px;
+        }
+
+        .share-btn.active { background-color: #fef3c7; border-color: #f59e0b; color: #92400e; font-weight: bold; }
+        .share-btn.inactive { background-color: #f9fafb; border-color: #e5e7eb; color: #9ca3af; }
+    </style>
+</head>
+<body class="text-slate-800 bg-slate-50">
+
+    <!-- 頂部導航 -->
+    <header class="header-bg text-white pt-4 pb-4 px-4 shadow-md">
+        <div class="flex justify-between items-center mb-3">
+            <h1 class="text-lg font-bold flex items-center gap-2">
+                <span class="text-2xl">🎄</span> 澳洲聖誕 2025
+            </h1>
+            <div class="flex items-center gap-1 bg-black/20 px-2 py-1 rounded-full text-xs text-red-100" id="sync-status">
+                <div class="spinner"></div> 連線中...
+            </div>
+        </div>
+
+        <!-- 功能 Tabs -->
+        <div class="flex overflow-x-auto gap-2 pb-2 hide-scroll" id="tabs-container"></div>
+
+        <!-- 日期選擇器 -->
+        <div class="flex gap-2 overflow-x-auto mt-1 pb-1 hide-scroll hidden" id="days-container"></div>
+    </header>
+
+    <!-- 主要內容 -->
+    <main class="p-4 pb-24 max-w-3xl mx-auto min-h-screen" id="main-content">
+        <div class="text-center py-10 text-slate-400">正在載入資料...</div>
+    </main>
+
+    <!-- 編輯 Modal -->
+    <div id="modal" class="fixed inset-0 z-50 bg-black/60 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col slide-up">
+            <div class="bg-slate-800 text-white p-4 flex justify-between items-center">
+                <h3 class="font-bold text-lg" id="modal-title">編輯</h3>
+                <div class="flex gap-2">
+                    <button onclick="closeModal()" class="p-1 hover:bg-white/20 rounded-full">✕</button>
+                </div>
+            </div>
+            <div class="p-6 overflow-y-auto" id="modal-content"></div>
+        </div>
+    </div>
+
+    <!-- 結算 Modal -->
+    <div id="settle-modal" class="fixed inset-0 z-50 bg-black/60 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col slide-up border-t-8 border-yellow-500">
+            <div class="bg-slate-50 p-4 flex justify-between items-center border-b border-slate-100">
+                <h3 class="font-bold text-lg text-yellow-700">📊 結算統計 (AUD)</h3>
+                <button onclick="document.getElementById('settle-modal').classList.add('hidden')" class="p-1 hover:bg-slate-200 rounded-full text-slate-500">✕</button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-4" id="settle-content"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Icons ---
+        const svgs = {
+            calendar: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>',
+            money: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>',
+            dollar: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>',
+            check: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>',
+            car: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1L1 13v4h3m0 0v3a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-3m13 0v3a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-3"></path></svg>',
+            shield: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>',
+            pin: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>',
+            home: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>',
+            plane: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"></path><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>',
+            trash: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
+            plus: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
+            refresh: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>',
+            nav: '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>',
+            edit: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>',
+            walk: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 11 3.8 11 8c0 1.25-.51 2.05-1 2.75"></path><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 13 7.8 13 12c0 1.25.51 2.05 1 2.75"></path></svg>',
+            sun: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>',
+            cloud: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>',
+            chart: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>'
+        };
+
+        // --- 2. State ---
+        const state = {
+            activeTab: 'itinerary',
+            activeDay: 1,
+            data: { todos: [], expenses: [], itinerary: [], flights: {}, driving: [], emergency: [], weather: {}, accommodation: {} },
+            rate: 21.5,
+            participants: ['Vanessa', 'Stuart', 'Nadia', 'JChang', 'Jennifer', 'Jchen'],
+            newExpense: { title: '', amount: '', payer: 'Vanessa', shares: [] } 
+        };
+        state.newExpense.shares = [...state.participants];
+
+        // --- 3. Firebase Config ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCZSmjt8ftgbsBafR5jI3kYvVxk7YWC8Tk",
+            authDomain: "aus-trip-be9a2.firebaseapp.com",
+            projectId: "aus-trip-be9a2",
+            storageBucket: "aus-trip-be9a2.firebasestorage.app",
+            messagingSenderId: "540759416398",
+            appId: "1:540759416398:web:c11958313dcc85990ead1f",
+            measurementId: "G-RVWLW9Y8MM"
+        };
+
+        let db;
+        try {
+            firebase.initializeApp(firebaseConfig);
+            db = firebase.firestore();
+            firebase.auth().signInAnonymously().catch(e => alert("Auth Error: " + e.message));
+            initRealtimeSync();
+            fetchCurrency();
+        } catch (e) {
+            alert("Init Error: " + e.message);
+        }
+
+        // --- 5. Core Logic ---
+        function initRealtimeSync() {
+            document.getElementById('sync-status').innerHTML = '<div class="spinner"></div> 連線中...';
+            // 使用 v17-phillip 確保資料更新
+            db.collection('trips').doc('aus-xmas-2025-v17-phillip').onSnapshot((doc) => {
+                if (doc.exists) {
+                    state.data = doc.data();
+                    render(); 
+                    document.getElementById('sync-status').innerHTML = '🟢 已同步';
+                } else {
+                    db.collection('trips').doc('aus-xmas-2025-v17-phillip').set(getInitialData());
+                }
+            }, (error) => {
+                document.getElementById('sync-status').innerHTML = '🔴 連線錯誤';
+            });
+        }
+
+        function updateDB(key, newData) {
+            document.getElementById('sync-status').innerHTML = '🟡 儲存中...';
+            state.data[key] = newData;
+            render();
+            db.collection('trips').doc('aus-xmas-2025-v17-phillip').update({ [key]: newData })
+                .then(() => document.getElementById('sync-status').innerHTML = '🟢 已同步')
+                .catch(e => alert("儲存失敗: " + e.message));
+        }
+
+        // --- 6. Render Logic ---
+        function render() {
+            renderTabs();
+            renderDays();
+            renderContent();
+        }
+
+        function renderTabs() {
+            const tabs = [
+                {id:'itinerary', icon: svgs.calendar, label:'行程'},
+                {id:'expenses', icon: svgs.money, label:'分帳'},
+                {id:'currency', icon: svgs.dollar, label:'匯率'},
+                {id:'todos', icon: svgs.check, label:'待辦'},
+                {id:'driving', icon: svgs.car, label:'駕駛'},
+                {id:'emergency', icon: svgs.shield, label:'急救'}
+            ];
+            document.getElementById('tabs-container').innerHTML = tabs.map(t => `
+                <button onclick="switchTab('${t.id}')" 
+                    class="flex items-center gap-1.5 px-3 py-2 rounded-full whitespace-nowrap text-sm font-bold transition-all ${state.activeTab === t.id ? 'bg-white text-red-800 shadow' : 'bg-red-900/40 text-red-200 hover:bg-red-800/60'}">
+                    ${t.icon} ${t.label}
+                </button>
+            `).join('');
+        }
+
+        function renderDays() {
+            const container = document.getElementById('days-container');
+            if (state.activeTab === 'itinerary') {
+                container.classList.remove('hidden');
+                let html = '';
+                for (let i = 1; i <= 12; i++) {
+                    const isActive = state.activeDay === i;
+                    const dateLabel = getDateString(i, true); 
+                    html += `
+                        <button onclick="switchDay(${i})" 
+                            class="flex-shrink-0 w-16 h-12 rounded-xl flex flex-col items-center justify-center font-bold transition-all border-2 ${isActive ? 'bg-white text-red-700 border-white shadow-lg transform -translate-y-1' : 'bg-red-800/60 text-red-200 border-transparent'}">
+                            <span class="text-[10px] uppercase opacity-70">DAY ${i}</span>
+                            <span class="text-sm leading-none">${dateLabel}</span>
+                        </button>`;
+                }
+                container.innerHTML = html;
+            } else {
+                container.classList.add('hidden');
+            }
+        }
+
+        function renderContent() {
+            const main = document.getElementById('main-content');
+            
+            if (state.activeTab === 'itinerary') {
+                const items = (state.data.itinerary || []).filter(i => i.day === state.activeDay).sort((a,b) => a.time.localeCompare(b.time));
+                const dateStr = getDateString(state.activeDay);
+                const acc = (state.data.accommodation && state.data.accommodation[state.activeDay]) || getAccommodation(state.activeDay);
+                const weather = (state.data.weather && state.data.weather[state.activeDay]) || { temp: '26°C', icon: 'sun', desc: 'Sunny' };
+                const locTag = getLocationTag(state.activeDay);
+
+                let html = `
+                    <div class="bg-white rounded-2xl p-5 shadow-sm mb-6 flex justify-between items-center border border-slate-100">
+                        <div>
+                            <h2 class="text-2xl font-extrabold text-slate-800 mb-1">${dateStr}</h2>
+                            <div class="flex items-center gap-1 text-slate-500 text-sm font-medium">
+                                ${svgs.pin} ${locTag}
+                            </div>
+                        </div>
+                        <div onclick='editWeatherUI(${state.activeDay}, ${JSON.stringify(weather).replace(/'/g, "&#39;")})' class="bg-slate-50 px-4 py-3 rounded-xl flex flex-col items-end cursor-pointer border border-slate-100">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-amber-400">${weather.icon === 'sun' ? svgs.sun : svgs.cloud}</span>
+                                <span class="text-xl font-bold text-slate-800">${weather.temp}</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">${weather.desc}</span>
+                        </div>
+                    </div>
+                `;
+
+                if (acc) {
+                    html += `
+                        <div class="bg-amber-50 border-l-4 border-amber-400 p-3 rounded-lg mb-6 flex items-start justify-between shadow-sm mx-1 relative group">
+                            <button onclick="editAccommodationUI(${state.activeDay}, '${acc.replace(/'/g, "&#39;")}')" class="absolute top-2 right-2 text-amber-300 hover:text-amber-600 p-1 opacity-100">${svgs.edit}</button>
+                            <div class="flex gap-3">
+                                <div class="text-amber-600 mt-1">${svgs.home}</div>
+                                <div>
+                                    <div class="text-xs text-amber-600 font-bold uppercase mb-1">今晚住宿</div>
+                                    <div class="text-sm font-medium text-slate-800 pr-6">${acc}</div>
+                                    <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(acc)}" target="_blank" class="text-xs text-blue-600 underline mt-1 block">導航前往</a>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                if (state.activeDay === 1) html += renderFlightCard(state.data.flights.outbound, "去程航班");
+                if (state.activeDay === 5) html += renderFlightCard(state.data.flights.domestic, "國內航班");
+                if (state.activeDay === 12) html += renderFlightCard(state.data.flights.inbound, "回程航班");
+
+                html += `<div class="space-y-4 pb-10">`;
+
+                if (items.length === 0) html += `<div class="text-center py-4 text-gray-400 relative z-10 bg-slate-50 rounded">本日無行程</div>`;
+
+                items.forEach((item, index) => {
+                    const isLast = index === items.length - 1;
+                    
+                    html += `
+                        <div class="timeline-container ${isLast ? 'last-item' : ''}">
+                            <div class="timeline-line"></div>
+                            
+                            <div class="relative z-10 bg-white rounded-2xl p-0 shadow-sm border border-slate-200 flex gap-4 transition group mb-0">
+                                <div class="w-20 bg-slate-50 flex flex-col items-center justify-center p-4 border-r border-slate-100 shrink-0">
+                                    <span class="font-bold text-lg text-slate-700 leading-none">${item.time}</span>
+                                </div>
+
+                                <div class="flex-1 p-4 pb-3">
+                                    <div class="flex justify-between items-start">
+                                        <h3 class="font-bold text-lg text-slate-800 leading-snug mb-1">${item.title}</h3>
+                                        <button onclick='editItemUI(${JSON.stringify(item).replace(/'/g, "&#39;")})' class="text-slate-300 hover:text-blue-500 p-1 opacity-0 group-hover:opacity-100 transition">${svgs.edit}</button>
+                                    </div>
+                                    
+                                    ${item.desc ? `<div class="text-sm text-slate-600 mt-1 leading-relaxed">${item.desc}</div>` : ''}
+
+                                    <div class="flex items-center gap-2 mt-4 pt-3 border-t border-slate-50">
+                                         <div class="flex-1 text-xs text-slate-500 flex items-center gap-1 truncate">${svgs.pin} ${item.location || '地點'}</div>
+                                         <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location + ' Australia')}" target="_blank" class="w-8 h-8 flex items-center justify-center bg-blue-500 text-white rounded-full shadow-md hover:bg-blue-600 transition active:scale-90">
+                                            ${svgs.nav}
+                                         </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+
+                    if (item.transportDesc && !isLast) {
+                        html += `
+                            <div class="transport-detail-card">
+                                ${item.transportDesc}
+                            </div>
+                        `;
+                    } else if (!isLast) {
+                        html += `<div class="h-6"></div>`;
+                    }
+                });
+
+                html += `
+                    <div class="flex justify-center mt-8">
+                        <button onclick="addItem()" class="bg-slate-800 text-white px-6 py-3 rounded-full font-bold flex items-center gap-2 shadow-lg hover:bg-slate-700 transition">
+                            ${svgs.plus} 新增行程
+                        </button>
+                    </div>
+                </div>`;
+                main.innerHTML = html;
+
+            } else if (state.activeTab === 'expenses') {
+                // ... (Expenses rendering, unchanged)
+                let html = `<div class="bg-slate-800 text-white p-6 rounded-2xl shadow-lg mb-6"><div class="flex justify-between items-center mb-4"><h3 class="font-bold text-amber-400">分帳小幫手</h3><button onclick="calculateSettlement()" class="bg-amber-500 text-white text-xs px-3 py-1.5 rounded-full flex items-center gap-1 font-bold shadow hover:bg-amber-600">${svgs.chart} 結算</button></div><button onclick="toggleAddExpense()" class="w-full bg-slate-700 py-3 rounded-xl flex items-center justify-center gap-2 font-bold hover:bg-slate-600 transition">${svgs.plus} 新增支出</button></div><div id="add-expense-form" class="hidden bg-white p-5 rounded-2xl shadow-xl border-2 border-amber-100 space-y-4 mb-6"><input id="ex-title" type="text" placeholder="項目 (如: 晚餐)" class="w-full p-3 border rounded-xl bg-slate-50" oninput="state.newExpense.title = this.value"><div class="flex gap-2"><input id="ex-amount" type="number" placeholder="金額" class="w-2/3 p-3 border rounded-xl bg-slate-50" oninput="state.newExpense.amount = this.value"><select id="ex-currency" class="w-1/3 p-3 border rounded-xl bg-slate-100 font-bold text-slate-700" onchange="state.newExpense.currency = this.value"><option value="AUD">AUD</option><option value="TWD">TWD</option></select></div><div class="flex gap-2 items-center"><label class="text-xs text-slate-500">付款:</label><select id="ex-payer" class="flex-1 p-2 border rounded-lg bg-white" onchange="state.newExpense.payer = this.value">${state.participants.map(p => `<option value="${p}">${p}</option>`).join('')}</select></div><div class="p-3 bg-slate-50 rounded-xl"><div class="text-xs font-bold mb-2 text-slate-400">誰需要分攤？</div><div class="flex flex-wrap gap-2" id="share-buttons-container"></div></div><button onclick="saveExpense()" class="w-full bg-amber-400 py-3 rounded-xl font-bold text-amber-900 hover:bg-amber-500 transition">確認新增</button></div><div class="space-y-3">`;
+                const list = [...(state.data.expenses || [])].reverse();
+                list.forEach(ex => { const currencyLabel = ex.currency || 'AUD'; html += `<div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-400 flex justify-between items-center"><div><h3 class="font-bold text-lg">${ex.title}</h3><div class="text-xs text-slate-500 mt-1">${ex.payer} 先付 • ${ex.shares ? ex.shares.length : 6} 人分擔</div></div><div class="flex items-center gap-3"><span class="font-mono font-bold text-lg ${currencyLabel==='TWD'?'text-slate-500':'text-slate-800'}">${currencyLabel} $${ex.amount}</span><button onclick="deleteExpense(${ex.id})" class="text-slate-300 hover:text-red-500 p-2">${svgs.trash}</button></div></div>`; });
+                html += '</div>'; main.innerHTML = html;
+                if(document.getElementById('share-buttons-container')) renderShareButtons();
+            } else if (state.activeTab === 'todos') {
+                let html = `<div class="bg-white p-4 rounded-xl shadow-sm mb-4 border-l-4 border-indigo-500 flex justify-between items-center"><div><h3 class="font-bold mb-1">待辦清單</h3><p class="text-xs text-slate-500">點擊左側圈圈完成</p></div><button onclick="addTodo()" class="text-indigo-600 text-sm font-bold flex items-center gap-1 bg-indigo-50 px-3 py-1.5 rounded hover:bg-indigo-100">${svgs.plus} 新增</button></div><div class="space-y-3">`;
+                state.data.todos.forEach(t => { html += `<div class="p-4 rounded-xl shadow-sm border bg-white flex gap-3 group transition"><div onclick="toggleTodo(${t.id})" class="mt-1 w-5 h-5 rounded border flex items-center justify-center cursor-pointer ${t.completed ? 'bg-green-500 border-green-500 text-white' : 'border-slate-300'}">${t.completed ? svgs.check : ''}</div><div class="flex-1 cursor-pointer" onclick="editTodoUI(${JSON.stringify(t).replace(/'/g, "&#39;")})"><div class="flex justify-between"><h3 class="font-bold ${t.completed ? 'line-through text-slate-400' : ''}">${t.title}</h3>${t.urgency===5 && !t.completed ? '<span class="text-[10px] bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold">緊急</span>' : ''}</div><p class="text-sm text-slate-500 mt-1">${t.desc}</p></div><button onclick="deleteTodo(${t.id})" class="text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition">${svgs.trash}</button></div>`; });
+                html += '</div>'; main.innerHTML = html;
+            } else if (state.activeTab === 'currency') {
+                main.innerHTML = `<div class="bg-white p-6 rounded-xl text-center shadow-lg space-y-6"><h3 class="font-bold text-lg text-emerald-600 flex justify-center items-center gap-2">${svgs.dollar} 即時匯率計算</h3><div class="p-4 bg-slate-50 rounded-xl"><label class="block text-xs font-bold text-slate-400 mb-1 text-left">澳幣 (AUD)</label><input type="number" id="calc-aud" class="w-full text-3xl font-mono font-bold bg-transparent border-b-2 border-slate-300 focus:border-emerald-500 outline-none pb-2" placeholder="0" oninput="calculateTWD(this.value)"></div><div class="text-slate-400">⬇️</div><div class="p-4 bg-emerald-50 rounded-xl border border-emerald-100"><label class="block text-xs font-bold text-emerald-600 mb-1 text-left">台幣 (TWD)</label><div id="calc-twd" class="text-3xl font-mono font-bold text-emerald-700">0</div></div><div class="text-xs text-slate-400">目前匯率: 1 AUD ≈ ${state.rate} TWD</div><button onclick="fetchCurrency()" class="text-xs text-blue-500 flex items-center justify-center gap-1 w-full mt-2">${svgs.refresh} 更新匯率</button></div>`;
+            } else if (state.activeTab === 'driving' || state.activeTab === 'emergency') {
+                 if(state.activeTab === 'driving') {
+                    let html = `<div class="bg-blue-600 text-white p-6 rounded-xl shadow-lg mb-4"><h2 class="text-2xl font-bold">靠左行駛</h2><p class="opacity-80 text-sm mt-1">雨刷在左，方向燈在右</p></div><div class="flex justify-between items-center mb-2"><h3 class="font-bold text-lg">駕駛提示</h3><button onclick="addGenericItem('driving')" class="text-xs bg-blue-100 text-blue-600 px-2 py-1 rounded font-bold">+ 新增</button></div><div class="space-y-3">`;
+                    (state.data.driving || []).forEach(item => { html += `<div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-${item.color || 'blue'}-500 relative group"><button onclick='editGenericItemUI("driving", ${JSON.stringify(item).replace(/'/g, "&#39;")})' class="absolute top-2 right-2 text-slate-300 hover:text-blue-500 p-1">${svgs.edit}</button><h3 class="font-bold text-lg mb-1">${item.title}</h3><p class="text-sm text-slate-600 whitespace-pre-wrap">${item.content}</p></div>`; });
+                    html += '</div>'; main.innerHTML = html;
+                } else {
+                    let html = `<div class="space-y-4"><div class="bg-red-600 text-white p-8 rounded-lg shadow-lg text-center"><div class="text-6xl font-bold">000</div><div class="text-sm opacity-80 mt-2">警察 / 救護車 / 消防</div></div><div class="flex justify-between items-center mt-6"><h3 class="font-bold text-lg">聯絡清單</h3><button onclick="addGenericItem('emergency')" class="text-xs bg-red-100 text-red-600 px-2 py-1 rounded font-bold">+ 新增</button></div>`;
+                    (state.data.emergency || []).forEach(item => { html += `<div class="bg-white p-4 rounded-lg shadow-sm border border-slate-200 relative"><button onclick='editGenericItemUI("emergency", ${JSON.stringify(item).replace(/'/g, "&#39;")})' class="absolute top-2 right-2 text-slate-300 hover:text-blue-500 p-1">${svgs.edit}</button><div class="text-sm text-slate-500 mb-1">${item.title}</div><a href="tel:${item.number}" class="text-xl font-bold text-blue-600 block">${item.number}</a><div class="text-xs text-slate-400 mt-1">${item.note || ''}</div></div>`; });
+                    html += '</div>'; main.innerHTML = html;
+                }
+            }
+        }
+
+        // --- Helpers ---
+        function switchTab(id) { state.activeTab = id; render(); }
+        function switchDay(day) { state.activeDay = day; render(); }
+        function getDateString(dayOffset, short = false) {
+            const d = new Date('2025-12-17'); d.setDate(d.getDate() + dayOffset - 1);
+            if (short) return `${d.getMonth()+1}/${d.getDate()}`;
+            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            return `${d.getMonth()+1}/${d.getDate()} (${days[d.getDay()]})`;
+        }
+        function getLocationTag(day) {
+            if (day <= 4) return '📍 雪梨 (Sydney)';
+            if (day <= 7) return '🚗 公路旅行 (Road Trip)';
+            return '📍 墨爾本 (Melbourne)';
+        }
+        function getAccommodation(day) {
+            const map = { 
+                1: "38 City Road, Chippendale, NSW 2008", 
+                2: "38 City Road, Chippendale, NSW 2008", 
+                3: "38 City Road, Chippendale, NSW 2008", 
+                4: "38 City Road, Chippendale, NSW 2008", 
+                5: "60B Pascoe Street, 阿波羅灣, 維多利亞 3233, 澳洲", 
+                6: "4 Morris Street, 坎貝爾港, 維多利亞 3269, 澳洲", 
+                7: "2/1 Tandara Rd, Halls Gap, 維多利亞, 澳洲", 
+                8: "160 Victoria Street 5505, 卡爾頓, 維多利亞 3053, 澳洲", 
+                9: "160 Victoria Street 5505, 卡爾頓, 維多利亞 3053, 澳洲", 
+                10: "160 Victoria Street 5505, 卡爾頓, 維多利亞 3053, 澳洲", 
+                11: "160 Victoria Street 5505, 卡爾頓, 維多利亞 3053, 澳洲", 
+                12: "溫暖的家" 
+            };
+            return map[day];
+        }
+        function renderFlightCard(data, title) {
+            if (!data) return ''; // 安全檢查
+            return `<div class="bg-white rounded-2xl shadow-sm border border-red-100 p-5 mb-6 relative overflow-hidden group"><div class="absolute top-0 left-0 w-2 h-full bg-red-600"></div><div class="relative z-10"><div class="flex justify-between items-center mb-4"><span class="bg-red-100 text-red-700 text-xs font-bold px-2 py-1 rounded-md uppercase">${title}</span><div class="flex items-center gap-2"><span class="text-red-700 font-bold font-mono text-lg">${data.code}</span></div></div><div class="flex justify-between items-center text-slate-800 mb-4"><div class="text-center"><div class="text-3xl font-bold tracking-tight">${data.depTime.split(' ')[1]}</div><div class="text-sm font-bold text-slate-500 mt-1">${data.origin}</div></div><div class="flex-1 px-4 text-center text-xs text-slate-400 flex flex-col items-center"><div>${data.duration || '飛行'}</div><div class="h-[2px] bg-slate-200 w-full my-1 relative"><div class="absolute -top-1 right-0 text-slate-300">✈</div></div></div><div class="text-center"><div class="text-3xl font-bold tracking-tight">${data.arrTime}</div><div class="text-sm font-bold text-slate-500 mt-1">${data.dest}</div></div></div><div class="bg-slate-50 p-3 rounded-lg text-xs text-slate-600 flex justify-between border border-slate-100"><span><strong>航廈:</strong> ${data.terminal || 'TBA'}</span><span><strong>櫃檯:</strong> ${data.counter || '現場確認'}</span></div></div></div>`;
+        }
+        function getTransportIconSVG(desc) {
+            if (!desc) return svgs.pin;
+            if (desc.includes('車') || desc.includes('自駕')) return svgs.car;
+            if (desc.includes('飛機')) return svgs.plane.replace('32', '14');
+            if (desc.includes('船') || desc.includes('渡輪')) return svgs.money; 
+            return svgs.nav;
+        }
+
+        // --- Logic Handlers ---
+        function calculateTWD(val) { document.getElementById('calc-twd').innerText = (parseFloat(val) * state.rate).toFixed(0); }
+        function renderShareButtons() {
+            const container = document.getElementById('share-buttons-container');
+            if(!container) return;
+            container.innerHTML = state.participants.map(p => {
+                const isActive = state.newExpense.shares.includes(p);
+                return `<div onclick="toggleShare('${p}')" class="share-btn text-xs px-3 py-2 rounded-lg cursor-pointer border transition-all ${isActive ? 'active shadow-sm' : 'inactive'}">${p}</div>`;
+            }).join('');
+        }
+        function toggleShare(name) {
+            const idx = state.newExpense.shares.indexOf(name);
+            if(idx > -1) state.newExpense.shares.splice(idx, 1);
+            else state.newExpense.shares.push(name);
+            renderShareButtons();
+        }
+        function calculateSettlement() { const expenses = state.data.expenses || []; const balances = {}; state.participants.forEach(p => balances[p] = 0); expenses.forEach(ex => { let amount = parseFloat(ex.amount); if (ex.currency === 'TWD') amount = amount / state.rate; const payer = ex.payer; const shares = ex.shares && ex.shares.length > 0 ? ex.shares : state.participants; const split = amount / shares.length; balances[payer] += amount; shares.forEach(s => balances[s] -= split); }); const debtors = []; const creditors = []; for (const [person, amount] of Object.entries(balances)) { if (Math.abs(amount) < 0.01) continue; if (amount > 0) creditors.push({ person, amount }); else debtors.push({ person, amount }); } debtors.sort((a, b) => a.amount - b.amount); creditors.sort((a, b) => b.amount - a.amount); let resultHtml = '<ul class="space-y-3">'; let i = 0, j = 0; while (i < debtors.length && j < creditors.length) { const debtor = debtors[i]; const creditor = creditors[j]; const amount = Math.min(Math.abs(debtor.amount), creditor.amount); resultHtml += `<li class="flex justify-between items-center bg-slate-50 p-3 rounded-lg border border-slate-200"><span class="font-bold text-slate-700">${debtor.person}</span> <span class="text-slate-400 text-xs">給</span> <span class="font-bold text-slate-700">${creditor.person}</span> <span class="font-mono text-amber-600 font-bold">$${amount.toFixed(2)} AUD</span></li>`; debtor.amount += amount; creditor.amount -= amount; if (Math.abs(debtor.amount) < 0.01) i++; if (Math.abs(creditor.amount) < 0.01) j++; } resultHtml += '</ul><div class="mt-4 text-xs text-slate-400 text-center">* 匯率以目前 1:' + state.rate + ' 計算</div>'; document.getElementById('settle-content').innerHTML = resultHtml; document.getElementById('settle-modal').classList.remove('hidden'); }
+        function fetchCurrency() { fetch('https://api.exchangerate-api.com/v4/latest/AUD').then(r => r.json()).then(d => { if (d.rates && d.rates.TWD) state.rate = d.rates.TWD; }); }
+
+        // --- Modals & Edit ---
+        let editingCollection = null; let currentEditingItem = null;
+        function addGenericItem(collection) { const newItem = { id: Date.now(), title: '新項目', content: '內容...', number: '', note: '', color: 'blue' }; const newData = [...(state.data[collection] || []), newItem]; updateDB(collection, newData); editGenericItemUI(collection, newItem); }
+        function editGenericItemUI(collection, item) { state.currentEditId = item.id; editingCollection = collection; document.getElementById('modal-title').innerText = collection === 'driving' ? "編輯駕駛提示" : "編輯聯絡人"; document.getElementById('modal').classList.remove('hidden'); if (collection === 'driving') { document.getElementById('modal-content').innerHTML = `<div class="space-y-3"><input id="gen-title" class="border p-2 rounded w-full font-bold" value="${item.title}" placeholder="標題"><textarea id="gen-content" class="border p-2 rounded w-full h-32" placeholder="內容">${item.content}</textarea><select id="gen-color" class="border p-2 rounded w-full bg-white"><option value="blue">藍色</option><option value="red">紅色</option><option value="amber">黃色</option></select><div class="flex justify-between pt-2"><button onclick="deleteGenericItem()" class="text-red-500 text-xs">刪除</button><button onclick="saveGenericItem()" class="px-4 py-2 bg-slate-800 text-white rounded">儲存</button></div></div>`; document.getElementById('gen-color').value = item.color || 'blue'; } else { document.getElementById('modal-content').innerHTML = `<div class="space-y-3"><input id="gen-title" class="border p-2 rounded w-full font-bold" value="${item.title}" placeholder="名稱"><input id="gen-number" class="border p-2 rounded w-full" value="${item.number}" placeholder="電話"><input id="gen-note" class="border p-2 rounded w-full" value="${item.note}" placeholder="備註"><div class="flex justify-between pt-2"><button onclick="deleteGenericItem()" class="text-red-500 text-xs">刪除</button><button onclick="saveGenericItem()" class="px-4 py-2 bg-slate-800 text-white rounded">儲存</button></div></div>`; } }
+        function saveGenericItem() { let newItem = { ...state.data[editingCollection].find(i => i.id === state.currentEditId) }; if (editingCollection === 'driving') { newItem.title = document.getElementById('gen-title').value; newItem.content = document.getElementById('gen-content').value; newItem.color = document.getElementById('gen-color').value; } else { newItem.title = document.getElementById('gen-title').value; newItem.number = document.getElementById('gen-number').value; newItem.note = document.getElementById('gen-note').value; } const newData = state.data[editingCollection].map(i => i.id === newItem.id ? newItem : i); updateDB(editingCollection, newData); closeModal(); }
+        function deleteGenericItem() { if(confirm("確定刪除？")) { const newData = state.data[editingCollection].filter(i => i.id !== state.currentEditId); updateDB(editingCollection, newData); closeModal(); } }
+        function editWeatherUI(day, current) { document.getElementById('modal-title').innerText = `編輯天氣`; document.getElementById('modal').classList.remove('hidden'); document.getElementById('modal-content').innerHTML = `<div class="space-y-3"><div class="flex gap-2"><select id="w-icon" class="border p-2 rounded w-1/2 bg-white"><option value="sun">晴天</option><option value="cloud">多雲/雨</option></select><input id="w-temp" class="border p-2 rounded w-1/2" value="${current.temp}" placeholder="溫度"></div><input id="w-desc" class="border p-2 rounded w-full" value="${current.desc}" placeholder="描述"><button onclick="saveWeather(${day})" class="w-full bg-slate-800 text-white py-2 rounded mt-2">儲存設定</button></div>`; document.getElementById('w-icon').value = current.icon; }
+        function saveWeather(day) { const newWeather = { temp: document.getElementById('w-temp').value, icon: document.getElementById('w-icon').value, desc: document.getElementById('w-desc').value }; const allWeather = { ...(state.data.weather || {}), [day]: newWeather }; updateDB('weather', allWeather); closeModal(); }
+        
+        function editAccommodationUI(day, current) { document.getElementById('modal-title').innerText = `編輯住宿`; document.getElementById('modal').classList.remove('hidden'); document.getElementById('modal-content').innerHTML = `<div class="space-y-3"><label class="block text-sm font-bold text-slate-600">Day ${day} 住宿</label><textarea id="acc-text" class="border p-2 rounded w-full h-32" placeholder="輸入地址...">${current}</textarea><button onclick="saveAccommodation(${day})" class="w-full bg-slate-800 text-white py-2 rounded font-bold">儲存</button></div>`; }
+        function saveAccommodation(day) { const val = document.getElementById('acc-text').value; const newAccom = { ...(state.data.accommodation || {}), [day]: val }; updateDB('accommodation', newAccom); closeModal(); }
+
+        // --- Itinerary Handlers ---
+        function editItemUI(item) {
+            currentEditingItem = item;
+            document.getElementById('modal-title').innerText = "編輯行程";
+            document.getElementById('modal-content').innerHTML = `
+                <div class="space-y-3">
+                    <div class="flex gap-2"><input id="edit-time" type="time" value="${item.time}" class="border p-2 rounded w-1/3"><input id="edit-title" type="text" value="${item.title}" class="border p-2 rounded w-2/3 font-bold"></div>
+                    <input id="edit-loc" type="text" value="${item.location}" class="border p-2 rounded w-full" placeholder="地點 (Google 導航用)">
+                    <textarea id="edit-trans" class="border p-2 rounded w-full h-20" placeholder="交通詳情 (例如：⬇️ 搭乘 T8 機場線)">${item.transportDesc || ''}</textarea>
+                    <textarea id="edit-desc" class="border p-2 rounded w-full h-32" placeholder="詳細筆記">${item.desc}</textarea>
+                    <div class="flex justify-between pt-2"><button onclick="deleteItem(${item.id})" class="text-red-500 text-xs flex items-center gap-1">${svgs.trash} 刪除</button><button onclick="saveItem(${item.id})" class="px-4 py-2 bg-emerald-600 text-white rounded font-bold">儲存</button></div>
+                </div>
+            `;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+        function saveItem(id) {
+            const newItem = { ...currentEditingItem, time: document.getElementById('edit-time').value, title: document.getElementById('edit-title').value, location: document.getElementById('edit-loc').value, transportDesc: document.getElementById('edit-trans').value, desc: document.getElementById('edit-desc').value };
+            const n = state.data.itinerary.map(i => i.id === id ? newItem : i);
+            updateDB('itinerary', n);
+            closeModal();
+        }
+        function deleteItem(id) { if(confirm("確定刪除？")) { const n = state.data.itinerary.filter(i => i.id !== id); updateDB('itinerary', n); closeModal(); } }
+        function addItem() { const newItem = { id: Date.now(), day: state.activeDay, time: '12:00', title: '新行程', location: '', transportDesc: '', desc: '' }; const n = [...state.data.itinerary, newItem]; updateDB('itinerary', n); editItemUI(newItem); }
+        function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+        function toggleAddExpense() { document.getElementById('add-expense-form').classList.toggle('hidden'); }
+        function saveExpense() { const title = document.getElementById('ex-title').value; const amount = document.getElementById('ex-amount').value; const payer = document.getElementById('ex-payer').value; const currency = document.getElementById('ex-currency').value; if(!title || !amount) return; const n = [...state.data.expenses, { id: Date.now(), title, amount, payer, currency, date: new Date().toLocaleDateString(), shares: state.newExpense.shares }]; updateDB('expenses', n); toggleAddExpense(); }
+        function deleteExpense(id) { if(confirm("刪除？")) { const n = state.data.expenses.filter(x => x.id !== id); updateDB('expenses', n); } }
+        function toggleTodo(id) { const n = state.data.todos.map(t => t.id===id ? {...t, completed:!t.completed} : t); updateDB('todos', n); }
+        function addTodo() { const newTodo = { id: Date.now(), title: '新待辦', desc: '', urgency: 3, completed: false }; const newData = [...(state.data.todos || []), newTodo]; updateDB('todos', newData); editTodoUI(newTodo); }
+        function editTodoUI(item) { state.currentEditId = item.id; document.getElementById('modal-title').innerText = "編輯待辦"; document.getElementById('modal').classList.remove('hidden'); document.getElementById('modal-content').innerHTML = `<div class="space-y-3"><input id="todo-title" class="border p-2 rounded w-full font-bold" value="${item.title}" placeholder="標題"><textarea id="todo-desc" class="border p-2 rounded w-full h-20" placeholder="備註">${item.desc}</textarea><div class="flex items-center gap-2"><label>急迫性(1-5):</label><input id="todo-urgency" type="number" min="1" max="5" value="${item.urgency}" class="border p-2 rounded w-16"></div><div class="flex justify-between pt-2"><button onclick="deleteTodo(${item.id})" class="text-red-500 text-xs">刪除</button><button onclick="saveTodo()" class="px-4 py-2 bg-indigo-600 text-white rounded">儲存</button></div></div>`; }
+        function saveTodo() { const newItem = { ...state.data.todos.find(t => t.id === state.currentEditId), title: document.getElementById('todo-title').value, desc: document.getElementById('todo-desc').value, urgency: parseInt(document.getElementById('todo-urgency').value) }; const newData = state.data.todos.map(t => t.id === state.currentEditId ? newItem : t); updateDB('todos', newData); closeModal(); }
+        function deleteTodo(id) { if(confirm("確定刪除？")) { const newData = state.data.todos.filter(t => t.id !== id); updateDB('todos', newData); closeModal(); } }
+        function fetchCurrency() { fetch('https://api.exchangerate-api.com/v4/latest/AUD').then(r => r.json()).then(d => { if (d.rates && d.rates.TWD) state.rate = d.rates.TWD; }); }
+
+        function getInitialData() {
+            return {
+                todos: [
+                    { id: 1, title: '簽證 (ETA) 確認', urgency: 5, desc: '確認已核准', completed: false },
+                    { id: 2, title: '國內線行李', urgency: 5, desc: '確認 JQ515 行李額度', completed: false },
+                    { id: 3, title: '預約：半島溫泉', urgency: 5, desc: '12/26 下午時段', completed: false },
+                    { id: 4, title: '預約：藍山纜車', urgency: 4, desc: 'Scenic World 12/19', completed: false },
+                    { id: 5, title: '預約：租車', urgency: 4, desc: '12/21-27 大洋路+墨爾本', completed: false },
+                    { id: 6, title: '預訂：菲利普島一日遊', urgency: 5, desc: '12/26 KKday 行程', completed: false }
+                ],
+                expenses: [],
+                driving: [
+                    { id: 1, title: '靠左行駛', content: '雨刷在左，方向燈在右。轉彎請默念「左轉小彎、右轉大彎」。', color: 'blue' },
+                    { id: 2, title: '勾形轉彎 (Hook Turn)', content: '墨爾本市區特產。看到 "Right Turn from Left Only" 標誌時：\n1. 靠最左車道行駛\n2. 停在路口中央待轉區\n3. 等橫向綠燈亮起才轉彎', color: 'red' }
+                ],
+                emergency: [
+                    { id: 1, title: '澳洲緊急電話', number: '000', note: '警察 / 救護車 / 消防' },
+                    { id: 2, title: '雪梨辦事處 (急難)', number: '+61 477-586-999', note: '僅限緊急事故' },
+                    { id: 3, title: '墨爾本辦事處 (急難)', number: '+61 413-880-934', note: '僅限緊急事故' },
+                    { id: 4, title: 'TIS 中文翻譯', number: '131 450', note: '24小時免費翻譯服務' }
+                ],
+                weather: {}, 
+                accommodation: {},
+                itinerary: [
+                    // Day 1
+                    { id: 101, day: 1, time: '12:15', title: '抵達雪梨 (CI051)', location: 'Sydney International Airport', transportDesc: '出關後跟隨 "Train" 指標，搭乘 T8 機場線 至 Central Station (中央車站)。', desc: '13:30 辦理入境，購買 Opal Card 或直接刷信用卡。' },
+                    { id: 102, day: 1, time: '14:30', title: '民宿 Check-in', location: '38 City Road, Chippendale', transportDesc: '轉乘公車 (423, 426, 428 路) 或步行約 15 分鐘至 Chippendale。', desc: '放行李，與朋友會合敘舊。' },
+                    { id: 103, day: 1, time: '18:00', title: '聖誕市集', location: 'Martin Place', transportDesc: '從民宿搭公車至 Martin Place Station 或火車至 Town Hall 步行。', desc: '雪梨最大的聖誕樹、燈光秀 (Martin Place Christmas Markets)。' },
+                    // Day 2
+                    { id: 201, day: 2, time: '09:00', title: '前往碼頭', location: 'Circular Quay', transportDesc: '搭乘輕軌或火車前往 Circular Quay。', desc: '準備搭渡輪前往動物園。' },
+                    { id: 202, day: 2, time: '09:30', title: '塔龍加動物園', location: 'Taronga Zoo', transportDesc: '在碼頭搭乘 F2 渡輪 (約12分鐘)。', desc: '拍攝長頸鹿與歌劇院同框的經典畫面。' },
+                    { id: 203, day: 2, time: '13:00', title: '返回碼頭午餐', location: 'Circular Quay', transportDesc: '搭渡輪返回 Circular Quay。', desc: '在碼頭附近簡單午餐。' },
+                    { id: 204, day: 2, time: '14:00', title: '前往海灘', location: 'Bondi Beach', transportDesc: '在 Circular Quay (Stand B) 搭乘 333 號公車直達海灘。', desc: '享受澳洲陽光。' },
+                    { id: 205, day: 2, time: '15:00', title: '海灘時光', location: 'Bondi Icebergs', transportDesc: '步行', desc: '游泳、參觀 Icebergs 泳池、走一段 Coastal Walk (往 Bronte 方向)。' },
+                    // Day 3
+                    { id: 301, day: 3, time: '08:18', title: '前往藍山', location: 'Katoomba Station', transportDesc: '步行至 Central Station，搭乘 Blue Mountains Line 火車 (約 2 小時)。', desc: '列車班次較少，請務必準時。' },
+                    { id: 302, day: 3, time: '10:30', title: '轉乘公車', location: 'Katoomba', transportDesc: '抵達後，轉乘 686 公車前往景點。', desc: '前往 Scenic World。' },
+                    { id: 303, day: 3, time: '11:00', title: '景觀世界', location: 'Scenic World', transportDesc: '搭乘園區纜車移動。', desc: '需提前上網買票。搭乘三種纜車與礦坑小火車。' },
+                    { id: 304, day: 3, time: '14:00', title: '回聲角', location: 'Echo Point', transportDesc: '步行或搭 686 公車。', desc: '觀賞三姊妹岩 (Three Sisters)，走步道。' },
+                    { id: 305, day: 3, time: '16:00', title: '返回市區', location: 'Central Station', transportDesc: '搭火車返回雪梨市區。', desc: '車程約 2 小時。' },
+                    // Day 4
+                    { id: 401, day: 4, time: '09:30', title: '岩石區市集', location: 'The Rocks Markets', transportDesc: '搭大眾運輸至 Circular Quay，步行即達。', desc: '逛週末市集 (The Rocks Markets)。' },
+                    { id: 402, day: 4, time: '12:00', title: '午餐', location: 'The Rocks', transportDesc: '步行', desc: '岩石區享用異國美食。' },
+                    { id: 403, day: 4, time: '13:30', title: '歌劇院拍照', location: 'Sydney Opera House', transportDesc: '步行', desc: '漫步至雪梨歌劇院外部拍照。' },
+                    { id: 404, day: 4, time: '14:45', title: '碼頭集合', location: 'Circular Quay Wharf 6', transportDesc: '步行至 Wharf 6。', desc: '務必準時抵達集合點。' },
+                    { id: 405, day: 4, time: '15:00', title: '觀光遊船', location: 'Sydney Harbour', transportDesc: '搭乘遊船。', desc: '1小時雪梨港觀光遊船。' },
+                    { id: 406, day: 4, time: '16:00', title: '維多利亞女王大廈', location: 'QVB', transportDesc: '下船後步行前往。', desc: '逛逛市區百貨或 QVB。' },
+                    // Day 5
+                    { id: 501, day: 5, time: '09:30', title: '前往機場 (T2)', location: 'Sydney Airport T2', transportDesc: '搭乘 T8 機場線前往國內線航廈 (T2)。', desc: '準備飛往墨爾本。' },
+                    { id: 502, day: 5, time: '15:00', title: '機場取車', location: 'Melbourne Airport', transportDesc: '機場取車 (Hertz/Avis 等)。', desc: '設定導航至 Apollo Bay。' },
+                    { id: 503, day: 5, time: '16:30', title: '中途補給', location: 'Geelong', transportDesc: '自駕途經。', desc: '稍作補給 (買水、零食)。' },
+                    { id: 504, day: 5, time: '17:30', title: '大洋路牌樓', location: 'Memorial Arch', transportDesc: '自駕 (沿 B100 公路)。', desc: '大洋路入口拍照留念。' },
+                    { id: 505, day: 5, time: '19:30', title: '抵達住宿', location: 'Apollo Bay', transportDesc: '自駕抵達。', desc: '晚餐推薦當地的 Scallop Pie (扇貝派)。' },
+                    // Day 6
+                    { id: 601, day: 6, time: '09:00', title: '出發', location: 'Apollo Bay', transportDesc: '自駕', desc: '離開 Apollo Bay。' },
+                    { id: 602, day: 6, time: '09:40', title: '雨林步道', location: 'Maits Rest Rainforest Walk', transportDesc: '自駕前往。', desc: '約30分鐘的輕鬆雨林步道。' },
+                    { id: 603, day: 6, time: '10:30', title: '眺望點', location: 'Castle Cove Lookout', transportDesc: '自駕。', desc: '眺望海岸線。' },
+                    { id: 604, day: 6, time: '11:30', title: '十二使徒岩', location: 'The Twelve Apostles', transportDesc: '自駕。', desc: '大洋路必拍地標，建議多留時間拍照。' },
+                    { id: 605, day: 6, time: '13:00', title: '阿德湖峽', location: 'Loch Ard Gorge', transportDesc: '自駕 (就在附近)。', desc: '走下沙灘看峽谷。' },
+                    { id: 606, day: 6, time: '15:00', title: '入住坎貝爾港', location: 'Port Campbell', transportDesc: '自駕。', desc: '入住後休息。傍晚若天氣好，可再回十二使徒岩看日落。' },
+                    // Day 7
+                    { id: 701, day: 7, time: '09:00', title: '前往格蘭坪', location: 'Grampians National Park', transportDesc: '自駕 (約2hr)。', desc: '離開海岸線，前往山區國家公園。' },
+                    { id: 702, day: 7, time: '11:30', title: '懸崖美景', location: 'The Balconies / Boroka Lookout', transportDesc: '自駕。', desc: '宮崎駿動畫般的懸崖美景，必拍打卡點。' },
+                    { id: 703, day: 7, time: '13:00', title: '午餐', location: 'Halls Gap', transportDesc: ' ', desc: '在小鎮享用午餐。' },
+                    { id: 704, day: 7, time: '14:30', title: '尋找袋鼠', location: 'Halls Gap Recreation Reserve', transportDesc: '步行。', desc: '野生袋鼠出沒熱點 (Kangaroo spotting)。' },
+                    { id: 705, day: 7, time: '16:00', title: '民宿 Check-in', location: '2/1 Tandara Rd, Halls Gap', transportDesc: '自駕抵達。', desc: '入住格蘭坪住宿，享受山林寧靜。' },
+                    // Day 8
+                    { id: 801, day: 8, time: '09:00', title: '前往墨爾本', location: 'Melbourne', transportDesc: '自駕 (約3-3.5hr)。', desc: '離開 Halls Gap，開車返回墨爾本市區。' },
+                    { id: 802, day: 8, time: '12:30', title: '抵達市區', location: 'Carlton', transportDesc: '自駕。', desc: '先到民宿放行李或去吃午餐。' },
+                    { id: 803, day: 8, time: '14:30', title: '購物', location: 'Chadstone Shopping Centre', transportDesc: '開車前往。', desc: '南半球最大購物中心，聖誕夜前夕營業時間較長。' },
+                    { id: 804, day: 8, time: '19:00', title: '聖誕晚餐', location: 'Melbourne CBD', transportDesc: '步行或電車。', desc: '享用聖誕大餐。' },
+                    // Day 9 (Xmas)
+                    { id: 901, day: 9, time: '11:00', title: '彩虹小屋', location: 'Brighton Beach', transportDesc: '開車前往 Dendy Street Beach。', desc: '今日店家多數關閉，請提前準備野餐食物。' },
+                    { id: 902, day: 9, time: '14:00', title: '亞拉河谷酒莊', location: 'Yarra Valley', transportDesc: '自駕', desc: '聖誕節下午酒莊漫遊 (需確認營業狀況或純賞景)。' },
+                    { id: 903, day: 9, time: '18:00', title: '聖誕晚餐', location: 'Carlton', transportDesc: '開車返回。', desc: '回民宿自煮大餐慶祝。' },
+                    // Day 10
+                    { id: 1001, day: 10, time: '12:15', title: '集合點報到', location: 'Her Majesty\'s Theatre', transportDesc: '步行/電車。', desc: '地址: 219 Exhibition St, Melbourne VIC 3000。請準時。' },
+                    { id: 1002, day: 10, time: '12:30', title: 'KKday 菲利普島一日遊', location: 'Phillip Island', transportDesc: 'Tour Bus (跟團)。', desc: '參加一日遊行程：彩虹小屋、野生動物園、企鵝歸巢。' },
+                    { id: 1003, day: 10, time: '23:30', title: '返回市區', location: 'Melbourne CBD', transportDesc: 'Tour Bus。', desc: '行程結束，返回墨爾本市區。' },
+                    // Day 11
+                    { id: 1101, day: 11, time: '09:00', title: '維多利亞市場', location: 'Queen Victoria Market', transportDesc: '步行或短程電車。', desc: '離 Carlton 住宿很近！必逛區域：Deli Hall (美食) 與紀念品區。' },
+                    { id: 1102, day: 11, time: '12:00', title: '南墨爾本市場', location: 'South Melbourne Market', transportDesc: '轉乘 96 號電車。', desc: '必吃：Agathé Pâtisserie 可頌、生蠔。' },
+                    { id: 1103, day: 11, time: '15:00', title: 'Fitzroy', location: 'Gertrude St', transportDesc: '搭乘 11 號或 96 號電車。', desc: '探索古著店、街頭塗鴉 (Gertrude St & Brunswick St)。' },
+                    { id: 1104, day: 11, time: '19:00', title: '晚餐', location: 'Hardware Lane', transportDesc: '步行。', desc: '建議去市區 Hardware Lane 巷弄餐廳用餐。' },
+                    // Day 12
+                    { id: 1201, day: 12, time: '10:00', title: '寄放行李', location: 'Southern Cross Station', transportDesc: '電車或 Uber。', desc: '將行李寄放於南十字星車站的置物櫃。' },
+                    { id: 1202, day: 12, time: '11:00', title: '最後購物', location: 'Emporium Melbourne', transportDesc: '步行。', desc: 'Emporium Melbourne & Melbourne Central。' },
+                    { id: 1203, day: 12, time: '19:30', title: '回到車站', location: 'Southern Cross Station', transportDesc: '步行。', desc: '取回行李。' },
+                    { id: 1204, day: 12, time: '20:00', title: '前往機場', location: 'Melbourne Airport', transportDesc: '搭乘 SkyBus 機場快線。', desc: '前往墨爾本機場 (MEL)。' },
+                    { id: 1205, day: 12, time: '23:20', title: '搭機返台', location: 'Melbourne Airport', transportDesc: 'CI058', desc: '準備登機。' }
+                ],
+                flights: {
+                    outbound: { code: 'CI051', depTime: '12/17 23:50', arrTime: '12:15', origin: 'TPE', dest: 'SYD', terminal: 'T1', counter: '現場確認' },
+                    domestic: { code: 'JQ515', depTime: '12/21 12:25', arrTime: '14:00', origin: 'SYD', dest: 'MEL', terminal: 'T4', counter: '自助報到' },
+                    inbound: { code: 'CI058', depTime: '12/28 23:20', arrTime: '05:40', origin: 'MEL', dest: 'TPE', terminal: 'T2', counter: '現場確認' }
+                }
+            };
+        }
+
+        // --- Start ---
+        render();
+    </script>
+</body>
+</html>
